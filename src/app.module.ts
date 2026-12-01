@@ -1,21 +1,45 @@
 import { Module } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
+import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { createObserveModule } from '@nestjs/observe';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
+import {
+    appConfig,
+    authConfig,
+    brevoConfig,
+    redisConfig,
+    validateEnv,
+} from './config/index.js';
+import { AuthGuard } from './shared/guards/auth.guard.js';
+import { RolesGuard } from './shared/guards/roles.guard.js';
+import { AllExceptionsFilter } from './shared/infrastructure/filters/all-exceptions.filter.js';
+import { SharedModule } from './shared/shared.module.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
 
 @Module({
-  imports: [
-    // Distributed tracing, auto-correlated logs, request/job metrics, error
-    // telemetry, alarms, and more — out of the box. Sign up at https://observe.nestjs.com
-    ObserveModule.forRoot({
-      appKey: 'YOUR_APP_KEY',
-      appSecret: 'YOUR_APP_SECRET',
-      serviceId: 'inventory_manager_api',
-    }),
-  ],
-  controllers: [AppController],
-  providers: [AppService],
+    imports: [
+        ConfigModule.forRoot({
+            isGlobal: true,
+            validate: validateEnv,
+            load: [appConfig, authConfig, redisConfig, brevoConfig],
+        }),
+        // Distributed tracing, auto-correlated logs, request/job metrics, error
+        // telemetry, alarms, and more — out of the box. Sign up at https://observe.nestjs.com
+        ObserveModule.forRoot({
+            appKey: 'YOUR_APP_KEY',
+            appSecret: 'YOUR_APP_SECRET',
+            serviceId: 'inventory_manager_api',
+        }),
+        SharedModule,
+    ],
+    controllers: [AppController],
+    providers: [
+        AppService,
+        { provide: APP_FILTER, useClass: AllExceptionsFilter },
+        { provide: APP_GUARD, useClass: AuthGuard },
+        { provide: APP_GUARD, useClass: RolesGuard },
+    ],
 })
-export class AppModule {}
+export class AppModule { }

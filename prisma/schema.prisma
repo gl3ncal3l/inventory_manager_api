@@ -1,0 +1,886 @@
+// ============================================================================
+//  Inventory Manager API — Esquema multi-compañía (MySQL 8.0.16+)
+//
+//  Fuente de verdad del modelo de datos. Los scripts SQL se generan en
+//  prisma/migrations/ con `pnpm db:migrate`.
+//
+//  Convenciones:
+//    - Multi-tenant por `company_id` + FKs compuestas `(company_id, id)`.
+//    - Modelos en PascalCase / tablas y columnas en snake_case (@@map / @map).
+//    - Dinero:     Decimal(12,2)   |  Cantidades: Decimal(12,3)
+//    - Tasas:      Decimal(5,4)    (0.1200 = IVA 12 % Guatemala)
+//    - Moneda por defecto: GTQ     |  Zona horaria: America/Guatemala
+//    - onUpdate/onDelete Restrict en FKs que participan en CHECKs o historial.
+//    - Restricciones CHECK y vistas: migración manual "constraints".
+// ============================================================================
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider     = "mysql"
+  relationMode = "foreignKeys"
+}
+
+// ─── Enums ──────────────────────────────────────────────────────────────────
+
+enum PlatformRole {
+  SUPER_ADMIN
+}
+
+enum CompanyRole {
+  OWNER
+  EMPLOYEE
+}
+
+enum CompanyStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum TaxRegime {
+  GENERAL
+  SMALL_TAXPAYER
+}
+
+enum SequenceType {
+  SALE
+  PURCHASE
+  TRANSFER
+}
+
+enum ProductCondition {
+  NEW
+  USED
+}
+
+enum TrackingMode {
+  SERIAL
+  QUANTITY
+}
+
+enum InventoryUnitStatus {
+  PENDING_LABEL
+  IN_STOCK
+  SOLD
+  IN_TRANSIT
+  WRITTEN_OFF
+}
+
+enum InventoryTransferStatus {
+  DRAFT
+  IN_TRANSIT
+  RECEIVED
+  CANCELLED
+}
+
+enum InventoryUnitOrigin {
+  INITIAL_LOAD
+  PURCHASE
+  TRADE_IN
+  ADJUSTMENT
+}
+
+enum MovementType {
+  PURCHASE_IN
+  SALE_OUT
+  SALE_CANCEL_IN
+  RETURN_IN
+  TRADE_IN_IN
+  TRADE_IN_CANCEL_OUT
+  ADJUSTMENT_IN
+  ADJUSTMENT_OUT
+  TRANSFER_IN
+  TRANSFER_OUT
+}
+
+enum MovementReference {
+  SALE
+  SALE_TRADE_IN
+  PURCHASE
+  ADJUSTMENT
+  TRANSFER
+  INVENTORY_COUNT
+}
+
+enum InventoryCountStatus {
+  OPEN
+  CLOSED
+  CANCELLED
+}
+
+enum PurchaseStatus {
+  DRAFT
+  RECEIVED
+  CANCELLED
+}
+
+enum SaleStatus {
+  COMPLETED
+  CANCELLED
+}
+
+enum PlatformAuditAction {
+  COMPANY_CREATED
+  COMPANY_UPDATED
+  COMPANY_SUSPENDED
+  COMPANY_REACTIVATED
+  OWNER_INVITED
+  SUPPORT_SESSION_STARTED
+}
+
+// ─── Ubicación global (Guatemala — INE) ─────────────────────────────────────
+
+model Department {
+  id   Int    @id @default(autoincrement())
+  code String @unique @db.VarChar(4)
+  name String @unique @db.VarChar(80)
+
+  municipalities Municipality[]
+
+  @@map("departments")
+}
+
+model Municipality {
+  id           Int    @id @default(autoincrement())
+  departmentId Int    @map("department_id")
+  code         String @unique @db.VarChar(6)
+  name         String @db.VarChar(100)
+
+  department Department @relation(fields: [departmentId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  companies  Company[]
+  branches   Branch[]
+
+  @@unique([departmentId, name])
+  @@index([departmentId])
+  @@map("municipalities")
+}
+
+// ─── Plataforma y compañías ─────────────────────────────────────────────────
+
+model Company {
+  id               Int           @id @default(autoincrement())
+  name             String        @db.VarChar(150)
+  slug             String        @unique @db.VarChar(100)
+  legalName        String?       @map("legal_name") @db.VarChar(200)
+  nit              String?       @db.VarChar(20)
+  email            String?       @db.VarChar(150)
+  phone            String?       @db.VarChar(30)
+  municipalityId   Int?          @map("municipality_id")
+  zone             String?       @db.VarChar(20)
+  address          String?       @db.VarChar(255)
+  logoUrl          String?       @map("logo_url") @db.VarChar(500)
+  currency           String        @default("GTQ") @db.VarChar(3)
+  taxRegime          TaxRegime     @default(SMALL_TAXPAYER) @map("tax_regime")
+  defaultTaxRate     Decimal       @default(0.1200) @map("default_tax_rate") @db.Decimal(5, 4)
+  pricesIncludeTax   Boolean       @default(true) @map("prices_include_tax")
+  maxTradeInsPerSale Int           @default(5) @map("max_trade_ins_per_sale")
+  timezone           String        @default("America/Guatemala") @db.VarChar(50)
+  status           CompanyStatus @default(ACTIVE)
+  createdById      Int?          @map("created_by_id")
+  createdAt        DateTime      @default(now()) @map("created_at")
+  updatedAt        DateTime      @updatedAt @map("updated_at")
+  deletedAt        DateTime?     @map("deleted_at")
+
+  municipality       Municipality?       @relation(fields: [municipalityId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  createdBy          User?               @relation("CompaniesCreated", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  branches           Branch[]
+  users              User[]              @relation("CompanyUsers")
+  invitations        CompanyInvitation[]
+  sequences          CompanySequence[]
+  auditLogs          PlatformAuditLog[]
+  categories         Category[]
+  products           Product[]
+  stock              Stock[]
+  inventoryUnits     InventoryUnit[]
+  inventoryMovements InventoryMovement[]
+  inventoryCounts    InventoryCount[]
+  inventoryTransfers InventoryTransfer[]
+  suppliers          Supplier[]
+  purchases          Purchase[]
+  customers          Customer[]
+  sales              Sale[]
+  saleTradeIns       SaleTradeIn[]
+
+  @@index([municipalityId])
+  @@index([status])
+  @@index([createdById])
+  @@map("companies")
+}
+
+model CompanySequence {
+  companyId Int          @map("company_id")
+  type      SequenceType
+  prefix    String       @db.VarChar(10)
+  nextValue Int          @default(1) @map("next_value")
+  updatedAt DateTime     @updatedAt @map("updated_at")
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([companyId, type])
+  @@map("company_sequences")
+}
+
+model PlatformAuditLog {
+  id        Int                 @id @default(autoincrement())
+  userId    Int                 @map("user_id")
+  action    PlatformAuditAction
+  companyId Int?                @map("company_id")
+  metadata  Json?
+  ipAddress String?             @map("ip_address") @db.VarChar(45)
+  createdAt DateTime            @default(now()) @map("created_at")
+
+  user    User     @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  company Company? @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([userId, createdAt])
+  @@index([companyId, createdAt])
+  @@index([action, createdAt])
+  @@map("platform_audit_logs")
+}
+
+// ─── Organización (sucursales) ──────────────────────────────────────────────
+
+model Branch {
+  id             Int       @id @default(autoincrement())
+  companyId      Int       @map("company_id")
+  code           String    @db.VarChar(20)
+  name           String    @db.VarChar(100)
+  municipalityId Int?      @map("municipality_id")
+  zone           String?   @db.VarChar(20)
+  address        String?   @db.VarChar(255)
+  phone          String?   @db.VarChar(30)
+  isActive       Boolean   @default(true) @map("is_active")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+  deletedAt      DateTime? @map("deleted_at")
+
+  company            Company             @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  municipality       Municipality?       @relation(fields: [municipalityId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  employees          User[]              @relation("BranchEmployees")
+  invitations        CompanyInvitation[]
+  stock              Stock[]
+  inventoryUnits     InventoryUnit[]
+  inventoryMovements InventoryMovement[]
+  inventoryCounts    InventoryCount[]
+  transfersFrom      InventoryTransfer[] @relation("TransfersFrom")
+  transfersTo        InventoryTransfer[] @relation("TransfersTo")
+  purchases          Purchase[]
+  sales              Sale[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, code])
+  @@index([companyId, isActive])
+  @@index([municipalityId])
+  @@map("branches")
+}
+
+// ─── Acceso, usuarios e invitaciones ────────────────────────────────────────
+
+model User {
+  id           Int           @id @default(autoincrement())
+  companyId    Int?          @map("company_id")
+  branchId     Int?          @map("branch_id")
+  platformRole PlatformRole? @map("platform_role")
+  companyRole  CompanyRole?  @map("company_role")
+  email        String        @unique @db.VarChar(150)
+  passwordHash String        @map("password_hash") @db.VarChar(255)
+  fullName     String        @map("full_name") @db.VarChar(150)
+  status       UserStatus    @default(ACTIVE)
+  lastLoginAt  DateTime?     @map("last_login_at")
+  createdAt    DateTime      @default(now()) @map("created_at")
+  updatedAt    DateTime      @updatedAt @map("updated_at")
+  deletedAt    DateTime?     @map("deleted_at")
+
+  company              Company?            @relation("CompanyUsers", fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  branch               Branch?             @relation("BranchEmployees", fields: [companyId, branchId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  companiesCreated     Company[]           @relation("CompaniesCreated")
+  invitationsSent      CompanyInvitation[] @relation("InvitationsSent")
+  platformAuditLogs    PlatformAuditLog[]
+  inventoryUnitsCreated InventoryUnit[]
+  inventoryMovements   InventoryMovement[]
+  countsStarted         InventoryCount[]        @relation("CountsStarted")
+  countsClosed          InventoryCount[]        @relation("CountsClosed")
+  countScans            InventoryCountScan[]
+  transfersCreated      InventoryTransfer[]     @relation("TransfersCreated")
+  transfersShipped      InventoryTransfer[]     @relation("TransfersShipped")
+  transfersReceived     InventoryTransfer[]     @relation("TransfersReceived")
+  transferUnitsReceived InventoryTransferUnit[] @relation("TransferUnitsReceived")
+  purchases             Purchase[]
+  sales                Sale[]
+
+  @@unique([companyId, id])
+  @@index([companyId, status])
+  @@index([companyId, branchId])
+  @@map("users")
+}
+
+model CompanyInvitation {
+  id          Int         @id @default(autoincrement())
+  companyId   Int         @map("company_id")
+  email       String      @db.VarChar(150)
+  role        CompanyRole
+  branchId    Int?        @map("branch_id")
+  tokenHash   String      @unique @map("token_hash") @db.Char(64)
+  invitedById Int         @map("invited_by_id")
+  expiresAt   DateTime    @map("expires_at")
+  acceptedAt  DateTime?   @map("accepted_at")
+  revokedAt   DateTime?   @map("revoked_at")
+  createdAt   DateTime    @default(now()) @map("created_at")
+
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  branch    Branch? @relation(fields: [companyId, branchId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  invitedBy User    @relation("InvitationsSent", fields: [invitedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([companyId, email])
+  @@index([companyId, branchId])
+  @@index([invitedById])
+  @@map("company_invitations")
+}
+
+// ─── Catálogo ───────────────────────────────────────────────────────────────
+
+model Category {
+  id          Int       @id @default(autoincrement())
+  companyId   Int       @map("company_id")
+  parentId    Int?      @map("parent_id")
+  name        String    @db.VarChar(100)
+  description String?   @db.VarChar(255)
+  isActive    Boolean   @default(true) @map("is_active")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  deletedAt   DateTime? @map("deleted_at")
+
+  company  Company    @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  parent   Category?  @relation("CategoryTree", fields: [companyId, parentId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  children Category[] @relation("CategoryTree")
+  products Product[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, parentId, name])
+  @@index([companyId, isActive])
+  @@map("categories")
+}
+
+model Unit {
+  id             Int      @id @default(autoincrement())
+  code           String   @unique @db.VarChar(10)
+  name           String   @db.VarChar(50)
+  allowsDecimals Boolean  @default(false) @map("allows_decimals")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  products Product[]
+
+  @@map("units")
+}
+
+model Product {
+  id           Int              @id @default(autoincrement())
+  companyId    Int              @map("company_id")
+  sku          String           @db.VarChar(50)
+  barcode      String?          @db.VarChar(50)
+  name         String           @db.VarChar(150)
+  description  String?          @db.Text
+  categoryId   Int              @map("category_id")
+  unitId       Int              @map("unit_id")
+  condition    ProductCondition @default(NEW)
+  trackingMode TrackingMode     @default(QUANTITY) @map("tracking_mode")
+  costPrice    Decimal          @default(0) @map("cost_price") @db.Decimal(12, 2)
+  salePrice    Decimal          @map("sale_price") @db.Decimal(12, 2)
+  taxRate      Decimal          @default(0.1200) @map("tax_rate") @db.Decimal(5, 4)
+  tradeInValue Decimal?         @map("trade_in_value") @db.Decimal(12, 2)
+  isActive     Boolean          @default(true) @map("is_active")
+  createdAt    DateTime         @default(now()) @map("created_at")
+  updatedAt    DateTime         @updatedAt @map("updated_at")
+  deletedAt    DateTime?        @map("deleted_at")
+
+  company             Company              @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  category            Category             @relation(fields: [companyId, categoryId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  unit                Unit                 @relation(fields: [unitId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  stock               Stock[]
+  inventoryUnits      InventoryUnit[]
+  inventoryMovements  InventoryMovement[]
+  inventoryCountItems InventoryCountItem[]
+  transferItems       InventoryTransferItem[]
+  purchaseItems       PurchaseItem[]
+  saleItems           SaleItem[]
+  saleTradeIns        SaleTradeIn[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, sku])
+  @@unique([companyId, barcode])
+  @@index([companyId, isActive])
+  @@index([companyId, categoryId])
+  @@index([companyId, name])
+  @@index([unitId])
+  @@map("products")
+}
+
+// ─── Inventario, trazabilidad QR y conteos físicos ──────────────────────────
+
+/// Existencia total por producto y sucursal. Para productos SERIAL debe
+/// coincidir con el conteo de filas IN_STOCK en `inventory_units`.
+model Stock {
+  companyId Int      @map("company_id")
+  productId Int      @map("product_id")
+  branchId  Int      @map("branch_id")
+  quantity  Decimal  @default(0) @db.Decimal(12, 3)
+  minStock  Decimal  @default(0) @map("min_stock") @db.Decimal(12, 3)
+  version   Int      @default(0)
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  product Product @relation(fields: [companyId, productId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  branch  Branch  @relation(fields: [companyId, branchId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([productId, branchId])
+  @@index([companyId, branchId])
+  @@map("stock")
+}
+
+/// Pieza física rastreada por etiqueta QR (productos con trackingMode = SERIAL).
+model InventoryUnit {
+  id                 Int                 @id @default(autoincrement())
+  companyId          Int                 @map("company_id")
+  productId          Int                 @map("product_id")
+  branchId           Int                 @map("branch_id")
+  code               String              @unique @db.VarChar(32)
+  status             InventoryUnitStatus @default(IN_STOCK)
+  origin             InventoryUnitOrigin
+  purchaseItemId     Int?                @map("purchase_item_id")
+  manufacturerSerial String?             @map("manufacturer_serial") @db.VarChar(80)
+  unitCost           Decimal             @default(0) @map("unit_cost") @db.Decimal(12, 2)
+  receivedAt         DateTime            @default(now()) @map("received_at")
+  soldAt             DateTime?           @map("sold_at")
+  createdById        Int                 @map("created_by_id")
+  updatedAt          DateTime            @updatedAt @map("updated_at")
+
+  company       Company              @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  product       Product              @relation(fields: [companyId, productId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  branch        Branch               @relation(fields: [companyId, branchId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  purchaseItem  PurchaseItem?        @relation(fields: [purchaseItemId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  createdBy     User                 @relation(fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  saleTradeIn   SaleTradeIn?
+  saleItemUnits SaleItemUnit[]
+  movements     InventoryMovement[]
+  countScans    InventoryCountScan[]
+  transferUnits InventoryTransferUnit[]
+
+  @@unique([companyId, id])
+  @@index([companyId, branchId, status])
+  @@index([companyId, productId, status])
+  @@index([purchaseItemId])
+  @@index([createdById])
+  @@map("inventory_units")
+}
+
+/// Kárdex inmutable (append-only) de cada entrada y salida.
+model InventoryMovement {
+  id            Int                @id @default(autoincrement())
+  companyId     Int                @map("company_id")
+  productId     Int                @map("product_id")
+  branchId      Int                @map("branch_id")
+  unitId        Int?               @map("unit_id")
+  userId        Int                @map("user_id")
+  type          MovementType
+  quantity      Decimal            @db.Decimal(12, 3) /// positiva = entrada, negativa = salida
+  stockBefore   Decimal            @map("stock_before") @db.Decimal(12, 3)
+  stockAfter    Decimal            @map("stock_after") @db.Decimal(12, 3)
+  unitCost      Decimal?           @map("unit_cost") @db.Decimal(12, 2)
+  referenceType MovementReference? @map("reference_type")
+  referenceId   Int?               @map("reference_id")
+  notes         String?            @db.VarChar(255)
+  createdAt     DateTime           @default(now()) @map("created_at")
+
+  company Company        @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  product Product        @relation(fields: [companyId, productId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  branch  Branch         @relation(fields: [companyId, branchId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  unit    InventoryUnit? @relation(fields: [companyId, unitId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  user    User           @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([companyId, createdAt])
+  @@index([companyId, productId, createdAt])
+  @@index([companyId, branchId, createdAt])
+  @@index([companyId, unitId])
+  @@index([companyId, referenceType, referenceId])
+  @@index([userId])
+  @@map("inventory_movements")
+}
+
+model InventoryCount {
+  id          Int                  @id @default(autoincrement())
+  companyId   Int                  @map("company_id")
+  branchId    Int                  @map("branch_id")
+  status      InventoryCountStatus @default(OPEN)
+  startedById Int                  @map("started_by_id")
+  closedById  Int?                 @map("closed_by_id")
+  startedAt   DateTime             @default(now()) @map("started_at")
+  closedAt    DateTime?            @map("closed_at")
+  notes       String?              @db.VarChar(255)
+
+  company   Company              @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  branch    Branch               @relation(fields: [companyId, branchId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  startedBy User                 @relation("CountsStarted", fields: [startedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  closedBy  User?                @relation("CountsClosed", fields: [closedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  scans     InventoryCountScan[]
+  items     InventoryCountItem[]
+
+  @@unique([companyId, id])
+  @@index([companyId, branchId, status])
+  @@index([startedById])
+  @@index([closedById])
+  @@map("inventory_counts")
+}
+
+/// Escaneos QR durante un conteo físico (productos SERIAL).
+model InventoryCountScan {
+  id          Int      @id @default(autoincrement())
+  companyId   Int      @map("company_id")
+  countId     Int      @map("count_id")
+  unitId      Int      @map("unit_id")
+  scannedById Int      @map("scanned_by_id")
+  scannedAt   DateTime @default(now()) @map("scanned_at")
+
+  count     InventoryCount @relation(fields: [companyId, countId], references: [companyId, id], onDelete: Cascade, onUpdate: Restrict)
+  unit      InventoryUnit  @relation(fields: [companyId, unitId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  scannedBy User           @relation(fields: [scannedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([countId, unitId])
+  @@index([companyId, unitId])
+  @@index([scannedById])
+  @@map("inventory_count_scans")
+}
+
+/// Cantidades contadas durante un conteo físico (productos QUANTITY).
+model InventoryCountItem {
+  id          Int     @id @default(autoincrement())
+  companyId   Int     @map("company_id")
+  countId     Int     @map("count_id")
+  productId   Int     @map("product_id")
+  expectedQty Decimal @map("expected_qty") @db.Decimal(12, 3)
+  countedQty  Decimal @map("counted_qty") @db.Decimal(12, 3)
+
+  count   InventoryCount @relation(fields: [companyId, countId], references: [companyId, id], onDelete: Cascade, onUpdate: Restrict)
+  product Product        @relation(fields: [companyId, productId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([countId, productId])
+  @@index([companyId, productId])
+  @@map("inventory_count_items")
+}
+
+// ─── Transferencias entre sucursales ────────────────────────────────────────
+
+model InventoryTransfer {
+  id           Int                     @id @default(autoincrement())
+  companyId    Int                     @map("company_id")
+  folio        String                  @db.VarChar(20)
+  fromBranchId Int                     @map("from_branch_id")
+  toBranchId   Int                     @map("to_branch_id")
+  status       InventoryTransferStatus @default(DRAFT)
+  createdById  Int                     @map("created_by_id")
+  shippedById  Int?                    @map("shipped_by_id")
+  receivedById Int?                    @map("received_by_id")
+  shippedAt    DateTime?               @map("shipped_at")
+  receivedAt   DateTime?               @map("received_at")
+  cancelledAt  DateTime?               @map("cancelled_at")
+  notes        String?                 @db.VarChar(255)
+  createdAt    DateTime                @default(now()) @map("created_at")
+  updatedAt    DateTime                @updatedAt @map("updated_at")
+
+  company    Company                 @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  fromBranch Branch                  @relation("TransfersFrom", fields: [companyId, fromBranchId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  toBranch   Branch                  @relation("TransfersTo", fields: [companyId, toBranchId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  createdBy  User                    @relation("TransfersCreated", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  shippedBy  User?                   @relation("TransfersShipped", fields: [shippedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  receivedBy User?                   @relation("TransfersReceived", fields: [receivedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  items      InventoryTransferItem[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, folio])
+  @@index([companyId, fromBranchId, status])
+  @@index([companyId, toBranchId, status])
+  @@index([companyId, createdAt])
+  @@index([createdById])
+  @@index([shippedById])
+  @@index([receivedById])
+  @@map("inventory_transfers")
+}
+
+model InventoryTransferItem {
+  id               Int     @id @default(autoincrement())
+  companyId        Int     @map("company_id")
+  transferId       Int     @map("transfer_id")
+  productId        Int     @map("product_id")
+  quantitySent     Decimal @map("quantity_sent") @db.Decimal(12, 3)
+  quantityReceived Decimal @default(0) @map("quantity_received") @db.Decimal(12, 3)
+
+  transfer InventoryTransfer       @relation(fields: [companyId, transferId], references: [companyId, id], onDelete: Cascade, onUpdate: Restrict)
+  product  Product                 @relation(fields: [companyId, productId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  units    InventoryTransferUnit[]
+
+  @@unique([companyId, id])
+  @@unique([transferId, productId])
+  @@index([companyId, transferId])
+  @@index([companyId, productId])
+  @@map("inventory_transfer_items")
+}
+
+/// Piezas QR específicas que viajan en una transferencia (productos SERIAL).
+model InventoryTransferUnit {
+  companyId      Int       @map("company_id")
+  transferItemId Int       @map("transfer_item_id")
+  unitId         Int       @map("unit_id")
+  receivedAt     DateTime? @map("received_at")
+  receivedById   Int?      @map("received_by_id")
+
+  transferItem InventoryTransferItem @relation(fields: [companyId, transferItemId], references: [companyId, id], onDelete: Cascade, onUpdate: Restrict)
+  unit         InventoryUnit         @relation(fields: [companyId, unitId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  receivedBy   User?                 @relation("TransferUnitsReceived", fields: [receivedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([transferItemId, unitId])
+  @@index([companyId, transferItemId])
+  @@index([companyId, unitId])
+  @@index([receivedById])
+  @@map("inventory_transfer_units")
+}
+
+// ─── Compras ────────────────────────────────────────────────────────────────
+
+model Supplier {
+  id          Int       @id @default(autoincrement())
+  companyId   Int       @map("company_id")
+  name        String    @db.VarChar(150)
+  nit         String?   @db.VarChar(20)
+  contactName String?   @map("contact_name") @db.VarChar(150)
+  email       String?   @db.VarChar(150)
+  phone       String?   @db.VarChar(30)
+  address     String?   @db.VarChar(255)
+  isActive    Boolean   @default(true) @map("is_active")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  deletedAt   DateTime? @map("deleted_at")
+
+  company   Company    @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  purchases Purchase[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, nit])
+  @@index([companyId, isActive])
+  @@index([companyId, name])
+  @@map("suppliers")
+}
+
+model Purchase {
+  id            Int            @id @default(autoincrement())
+  companyId     Int            @map("company_id")
+  folio         String         @db.VarChar(20)
+  supplierId    Int            @map("supplier_id")
+  branchId      Int            @map("branch_id")
+  userId        Int            @map("user_id")
+  status        PurchaseStatus @default(DRAFT)
+  invoiceNumber String?        @map("invoice_number") @db.VarChar(50)
+  subtotal      Decimal        @default(0) @db.Decimal(12, 2)
+  tax           Decimal        @default(0) @db.Decimal(12, 2)
+  total         Decimal        @default(0) @db.Decimal(12, 2)
+  notes         String?        @db.VarChar(255)
+  receivedAt    DateTime?      @map("received_at")
+  cancelledAt   DateTime?      @map("cancelled_at")
+  createdAt     DateTime       @default(now()) @map("created_at")
+  updatedAt     DateTime       @updatedAt @map("updated_at")
+
+  company  Company        @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  supplier Supplier       @relation(fields: [companyId, supplierId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  branch   Branch         @relation(fields: [companyId, branchId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  user     User           @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  items    PurchaseItem[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, folio])
+  @@index([companyId, supplierId])
+  @@index([companyId, branchId])
+  @@index([companyId, status, createdAt])
+  @@index([userId])
+  @@map("purchases")
+}
+
+model PurchaseItem {
+  id         Int     @id @default(autoincrement())
+  purchaseId Int     @map("purchase_id")
+  productId  Int     @map("product_id")
+  quantity   Decimal @db.Decimal(12, 3)
+  unitCost   Decimal @map("unit_cost") @db.Decimal(12, 2)
+  taxRate    Decimal @map("tax_rate") @db.Decimal(5, 4)
+  subtotal   Decimal @db.Decimal(12, 2)
+
+  purchase       Purchase        @relation(fields: [purchaseId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+  product        Product         @relation(fields: [productId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  inventoryUnits InventoryUnit[]
+
+  @@unique([purchaseId, productId])
+  @@index([productId])
+  @@map("purchase_items")
+}
+
+// ─── Ventas y artículos usados a cuenta ─────────────────────────────────────
+
+model Customer {
+  id        Int       @id @default(autoincrement())
+  companyId Int       @map("company_id")
+  name      String    @db.VarChar(150)
+  nit       String?   @db.VarChar(20)
+  email     String?   @db.VarChar(150)
+  phone     String?   @db.VarChar(30)
+  address   String?   @db.VarChar(255)
+  isActive  Boolean   @default(true) @map("is_active")
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  sales   Sale[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, nit])
+  @@index([companyId, isActive])
+  @@index([companyId, name])
+  @@map("customers")
+}
+
+model Sale {
+  id           Int        @id @default(autoincrement())
+  companyId    Int        @map("company_id")
+  folio        String     @db.VarChar(20)
+  customerId   Int        @map("customer_id")
+  branchId     Int        @map("branch_id")
+  userId       Int        @map("user_id")
+  status       SaleStatus @default(COMPLETED)
+  taxRegime    TaxRegime  @default(SMALL_TAXPAYER) @map("tax_regime")
+  subtotal     Decimal    @db.Decimal(12, 2)
+  discount     Decimal    @default(0) @db.Decimal(12, 2)
+  tradeInTotal Decimal    @default(0) @map("trade_in_total") @db.Decimal(12, 2)
+  tax          Decimal    @db.Decimal(12, 2)
+  total        Decimal    @db.Decimal(12, 2)
+  notes        String?    @db.VarChar(255)
+  cancelReason String?    @map("cancel_reason") @db.VarChar(255)
+  cancelledAt  DateTime?  @map("cancelled_at")
+  createdAt    DateTime   @default(now()) @map("created_at")
+  updatedAt    DateTime   @updatedAt @map("updated_at")
+
+  company  Company       @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  customer Customer      @relation(fields: [companyId, customerId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  branch   Branch        @relation(fields: [companyId, branchId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  user     User          @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  items    SaleItem[]
+  tradeIns SaleTradeIn[]
+  payments Payment[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, folio])
+  @@index([companyId, customerId])
+  @@index([companyId, branchId, createdAt])
+  @@index([companyId, status, createdAt])
+  @@index([companyId, createdAt])
+  @@index([userId])
+  @@map("sales")
+}
+
+/// unit_price, tax_rate, taxable_amount y tax_amount conservan el cálculo
+/// exacto de la venta (compatible con FEL).
+model SaleItem {
+  id            Int     @id @default(autoincrement())
+  saleId        Int     @map("sale_id")
+  productId     Int     @map("product_id")
+  quantity      Decimal @db.Decimal(12, 3)
+  unitPrice     Decimal @map("unit_price") @db.Decimal(12, 2)
+  unitCost      Decimal @map("unit_cost") @db.Decimal(12, 2)
+  discount      Decimal @default(0) @db.Decimal(12, 2)
+  taxRate       Decimal @map("tax_rate") @db.Decimal(5, 4)
+  taxableAmount Decimal @map("taxable_amount") @db.Decimal(12, 2)
+  taxAmount     Decimal @map("tax_amount") @db.Decimal(12, 2)
+  subtotal      Decimal @db.Decimal(12, 2)
+
+  sale    Sale           @relation(fields: [saleId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+  product Product        @relation(fields: [productId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  units   SaleItemUnit[]
+
+  @@unique([saleId, productId])
+  @@index([productId])
+  @@map("sale_items")
+}
+
+/// Piezas QR específicas vendidas en cada partida de un producto SERIAL.
+model SaleItemUnit {
+  companyId  Int @map("company_id")
+  saleItemId Int @map("sale_item_id")
+  unitId     Int @map("unit_id")
+
+  saleItem SaleItem      @relation(fields: [saleItemId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+  unit     InventoryUnit @relation(fields: [companyId, unitId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([saleItemId, unitId])
+  @@index([companyId, unitId])
+  @@map("sale_item_units")
+}
+
+/// Artículos usados recibidos a cuenta como descuento dentro de una venta.
+model SaleTradeIn {
+  id         Int      @id @default(autoincrement())
+  companyId  Int      @map("company_id")
+  saleId     Int      @map("sale_id")
+  productId  Int      @map("product_id")
+  unitId     Int?     @map("unit_id")
+  quantity   Decimal  @default(1) @db.Decimal(12, 3)
+  unitValue  Decimal  @map("unit_value") @db.Decimal(12, 2)
+  totalValue Decimal  @map("total_value") @db.Decimal(12, 2)
+  notes      String?  @db.VarChar(255)
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  company Company        @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  sale    Sale           @relation(fields: [companyId, saleId], references: [companyId, id], onDelete: Cascade, onUpdate: Restrict)
+  product Product        @relation(fields: [companyId, productId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  unit    InventoryUnit? @relation(fields: [companyId, unitId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([companyId, unitId])
+  @@index([companyId, saleId])
+  @@index([companyId, productId])
+  @@map("sale_trade_ins")
+}
+
+model PaymentMethod {
+  id        Int      @id @default(autoincrement())
+  code      String   @unique @db.VarChar(20)
+  name      String   @db.VarChar(50)
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  payments Payment[]
+
+  @@map("payment_methods")
+}
+
+model Payment {
+  id              Int      @id @default(autoincrement())
+  saleId          Int      @map("sale_id")
+  paymentMethodId Int      @map("payment_method_id")
+  amount          Decimal  @db.Decimal(12, 2)
+  reference       String?  @db.VarChar(100)
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  sale          Sale          @relation(fields: [saleId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+  paymentMethod PaymentMethod @relation(fields: [paymentMethodId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([saleId])
+  @@index([paymentMethodId])
+  @@map("payments")
+}
