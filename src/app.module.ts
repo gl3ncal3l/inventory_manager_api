@@ -15,11 +15,14 @@ import { AuthModule } from './modules/auth/auth.module.js';
 import { BranchesModule } from './modules/branches/branches.module.js';
 import { CatalogModule } from './modules/catalog/catalog.module.js';
 import { CompaniesModule } from './modules/companies/companies.module.js';
+import { CustomersModule } from './modules/customers/customers.module.js';
 import { InventoryModule } from './modules/inventory/inventory.module.js';
 import { InvitationsModule } from './modules/invitations/invitations.module.js';
 import { LocationsModule } from './modules/locations/locations.module.js';
 import { ProfileModule } from './modules/profile/profile.module.js';
 import { PurchasesModule } from './modules/purchases/purchases.module.js';
+import { ReportsModule } from './modules/reports/reports.module.js';
+import { SalesModule } from './modules/sales/sales.module.js';
 import { SuppliersModule } from './modules/suppliers/suppliers.module.js';
 import { TransfersModule } from './modules/transfers/transfers.module.js';
 import { UsersModule } from './modules/users/users.module.js';
@@ -57,6 +60,9 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
         InventoryModule,
         PurchasesModule,
         TransfersModule,
+        CustomersModule,
+        SalesModule,
+        ReportsModule,
     ],
     controllers: [AppController],
     providers: [

@@ -184,7 +184,7 @@ Implementado de forma genérica (*trade-in*) para cualquier compañía:
   - `purchases`: flujo `DRAFT` → `RECEIVED` (`PENDING_LABEL` para `SERIAL`) → escaneo idempotente de QR → `IN_STOCK` (+ confirmación por lote `OWNER`).
   - `inventory`: existencias, kárdex, ajustes (`OWNER`), conteos físicos ciegos y conciliación `stock` vs `inventory_units`.
   - `transfers`: despacho (`IN_TRANSIT`, `TRANSFER_OUT`), recepción por escaneo QR en destino (`IN_STOCK`, `TRANSFER_IN`) y cancelación.
-- [ ] **Bloque E — Ventas, Usados a cuenta y Reportes:**
+- [x] **Bloque E — Ventas, Usados a cuenta y Reportes:**
   - `customers`: CRUD de clientes (`nit`, `CF`).
   - `sales`: venta transaccional con escaneo QR, descuento acumulativo por usados (`sale_trade_ins`, límite `max_trade_ins_per_sale`), generación de QR para usados (`origin = TRADE_IN`, `TRADE_IN_IN`), cálculo `SMALL_TAXPAYER`/`GENERAL`, pagos (`CASH`, `CARD`) y cancelación segura.
   - `reports`: ventas por periodo/sucursal/vendedor, stock bajo, kárdex, usados recibidos y margen de reventa.
