@@ -179,7 +179,7 @@ Implementado de forma genérica (*trade-in*) para cualquier compañía:
   - `branches`: CRUD de sucursales (`OWNER` gestiona; `EMPLOYEE` consulta la asignada).
   - `users`: listado de miembros, asignación de sucursal y desactivación (protegiendo al último `OWNER` activo).
   - `catalog`: categorías en árbol, unidades globales y productos (`SERIAL`/`QUANTITY`, `NEW`/`USED`, `tradeInValue`).
-- [ ] **Bloque D — Inventario, Compras y Transferencias (QR):**
+- [x] **Bloque D — Inventario, Compras y Transferencias (QR):**
   - `suppliers`: CRUD de proveedores.
   - `purchases`: flujo `DRAFT` → `RECEIVED` (`PENDING_LABEL` para `SERIAL`) → escaneo idempotente de QR → `IN_STOCK` (+ confirmación por lote `OWNER`).
   - `inventory`: existencias, kárdex, ajustes (`OWNER`), conteos físicos ciegos y conciliación `stock` vs `inventory_units`.
