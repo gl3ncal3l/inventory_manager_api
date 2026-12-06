@@ -169,7 +169,7 @@ Implementado de forma genérica (*trade-in*) para cualquier compañía:
 
 - [x] **Bloque A — Núcleo (`src/config/`, `src/shared/`, `test/`):**
   - Validación de entorno con Zod (`REDIS_DB` incluido), `PrismaService`, `RedisService`, adaptadores de hashing/cifrado/Brevo, `AllExceptionsFilter`, `AuthGuard`, `RolesGuard`, decoradores, `ValidationPipe` + `cookie-parser`, mocks y tests unitarios base.
-- [ ] **Bloque B — Identidad, Compañías e Invitaciones:**
+- [x] **Bloque B — Identidad, Compañías e Invitaciones:**
   - `auth`: login, logout, refresh de sesión, `GET /auth/me`, cambio de contraseña y **modo soporte** auditado para `SUPER_ADMIN`.
   - `profile`: consulta y edición del perfil propio.
   - `companies`: creación transaccional por `SUPER_ADMIN` (sucursal inicial, secuencias `SALE`/`PURCHASE`/`TRANSFER`, `"Consumidor Final"`, `"General"`, invitación `OWNER`), suspender/reactivar, `platform_audit_logs` y configuración de compañía por `OWNER` (`taxRegime`, `maxTradeInsPerSale`, etc.).

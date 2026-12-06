@@ -11,6 +11,10 @@ import {
     redisConfig,
     validateEnv,
 } from './config/index.js';
+import { AuthModule } from './modules/auth/auth.module.js';
+import { CompaniesModule } from './modules/companies/companies.module.js';
+import { InvitationsModule } from './modules/invitations/invitations.module.js';
+import { ProfileModule } from './modules/profile/profile.module.js';
 import { AuthGuard } from './shared/guards/auth.guard.js';
 import { RolesGuard } from './shared/guards/roles.guard.js';
 import { AllExceptionsFilter } from './shared/infrastructure/filters/all-exceptions.filter.js';
@@ -33,6 +37,10 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
             serviceId: 'inventory_manager_api',
         }),
         SharedModule,
+        AuthModule,
+        ProfileModule,
+        CompaniesModule,
+        InvitationsModule,
     ],
     controllers: [AppController],
     providers: [
