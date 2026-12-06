@@ -174,7 +174,7 @@ Implementado de forma genérica (*trade-in*) para cualquier compañía:
   - `profile`: consulta y edición del perfil propio.
   - `companies`: creación transaccional por `SUPER_ADMIN` (sucursal inicial, secuencias `SALE`/`PURCHASE`/`TRANSFER`, `"Consumidor Final"`, `"General"`, invitación `OWNER`), suspender/reactivar, `platform_audit_logs` y configuración de compañía por `OWNER` (`taxRegime`, `maxTradeInsPerSale`, etc.).
   - `invitations`: envío por Brevo (token SHA-256, vigencia 72 h), reenvío, revocación y aceptación (`POST /invitations/accept`).
-- [ ] **Bloque C — Organización y Catálogo:**
+- [x] **Bloque C — Organización y Catálogo:**
   - `locations`: consulta de departamentos y municipios de Guatemala.
   - `branches`: CRUD de sucursales (`OWNER` gestiona; `EMPLOYEE` consulta la asignada).
   - `users`: listado de miembros, asignación de sucursal y desactivación (protegiendo al último `OWNER` activo).

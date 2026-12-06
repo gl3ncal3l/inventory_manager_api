@@ -12,9 +12,13 @@ import {
     validateEnv,
 } from './config/index.js';
 import { AuthModule } from './modules/auth/auth.module.js';
+import { BranchesModule } from './modules/branches/branches.module.js';
+import { CatalogModule } from './modules/catalog/catalog.module.js';
 import { CompaniesModule } from './modules/companies/companies.module.js';
 import { InvitationsModule } from './modules/invitations/invitations.module.js';
+import { LocationsModule } from './modules/locations/locations.module.js';
 import { ProfileModule } from './modules/profile/profile.module.js';
+import { UsersModule } from './modules/users/users.module.js';
 import { AuthGuard } from './shared/guards/auth.guard.js';
 import { RolesGuard } from './shared/guards/roles.guard.js';
 import { AllExceptionsFilter } from './shared/infrastructure/filters/all-exceptions.filter.js';
@@ -41,6 +45,10 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
         ProfileModule,
         CompaniesModule,
         InvitationsModule,
+        LocationsModule,
+        BranchesModule,
+        UsersModule,
+        CatalogModule,
     ],
     controllers: [AppController],
     providers: [
