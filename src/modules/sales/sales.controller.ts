@@ -7,6 +7,7 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../shared/decorators/current-user.decorator.js';
 import { CompanyRoles } from '../../shared/decorators/roles.decorator.js';
 import type { AuthenticatedUser } from '../../shared/domain/types/authenticated-user.type.js';
@@ -15,6 +16,8 @@ import { CreateSaleDto } from './dto/create-sale.dto.js';
 import { ListSalesQueryDto } from './dto/list-sales-query.dto.js';
 import { SalesService } from './sales.service.js';
 
+@ApiTags('Sales')
+@ApiBearerAuth()
 @Controller('sales')
 export class SalesController {
   constructor(private readonly salesService: SalesService) {}

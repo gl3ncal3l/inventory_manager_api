@@ -162,6 +162,7 @@ Implementado de forma genérica (*trade-in*) para cualquier compañía:
 - **Validación y errores:** `ValidationPipe` global (`whitelist`, `forbidNonWhitelisted`, `transform`) y `AllExceptionsFilter` (`APP_FILTER`) que normaliza excepciones HTTP, errores Prisma (`P2002`, `P2003`, `P2025`) y violaciones de `CHECK` en MySQL (`3819`).
 - **Seguridad y mensajería:** `HasherPort` (`bcryptjs`, 12 rondas), `CipherPort` (AES-256-GCM) y `EmailPort` (API de Brevo).
 - **Base de datos:** `PrismaService` sobre `@prisma/adapter-mariadb` apuntando al cliente generado en `src/generated/prisma` (ESM con extensión `.js` en imports).
+- **Documentación OpenAPI (Swagger):** `@nestjs/swagger` con plugin CLI en `nest-cli.json`; disponible en `/docs` (JSON en `/docs-json`) cuando `SWAGGER_ENABLED=true` (activo por defecto en desarrollo, desactivado en producción).
 
 ---
 

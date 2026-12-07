@@ -9,6 +9,7 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../shared/decorators/current-user.decorator.js';
 import { CompanyRoles } from '../../shared/decorators/roles.decorator.js';
 import type { AuthenticatedUser } from '../../shared/domain/types/authenticated-user.type.js';
@@ -17,6 +18,8 @@ import { CreateCustomerDto } from './dto/create-customer.dto.js';
 import { ListCustomersQueryDto } from './dto/list-customers-query.dto.js';
 import { UpdateCustomerDto } from './dto/update-customer.dto.js';
 
+@ApiTags('Customers')
+@ApiBearerAuth()
 @Controller('customers')
 export class CustomersController {
   constructor(private readonly customersService: CustomersService) {}

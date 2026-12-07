@@ -7,6 +7,7 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../shared/decorators/current-user.decorator.js';
 import { CompanyRoles } from '../../shared/decorators/roles.decorator.js';
 import type { AuthenticatedUser } from '../../shared/domain/types/authenticated-user.type.js';
@@ -16,6 +17,8 @@ import { ReceiveTransferDto } from './dto/receive-transfer.dto.js';
 import { ScanTransferUnitDto } from './dto/scan-transfer-unit.dto.js';
 import { TransfersService } from './transfers.service.js';
 
+@ApiTags('Transfers')
+@ApiBearerAuth()
 @Controller('transfers')
 export class TransfersController {
   constructor(private readonly transfersService: TransfersService) {}

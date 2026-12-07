@@ -12,6 +12,8 @@ describe('InvitationsService', () => {
     port: 3000,
     corsOrigins: ['http://localhost:5173'],
     frontendUrl: 'http://localhost:5173',
+    swaggerEnabled: true,
+    swaggerPath: 'docs',
   };
 
   function setup() {

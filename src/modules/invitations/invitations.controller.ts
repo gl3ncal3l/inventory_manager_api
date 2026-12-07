@@ -8,6 +8,7 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../shared/decorators/current-user.decorator.js';
 import {
   CompanyRoles,
@@ -19,10 +20,13 @@ import { AcceptInvitationDto } from './dto/accept-invitation.dto.js';
 import { CreateInvitationDto } from './dto/create-invitation.dto.js';
 import { InvitationsService } from './invitations.service.js';
 
+@ApiTags('Invitations')
 @Controller('invitations')
 export class InvitationsController {
   constructor(private readonly invitationsService: InvitationsService) {}
 
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Enviar invitación por correo (SUPER_ADMIN o OWNER)' })
   @PlatformRoles('SUPER_ADMIN')
   @CompanyRoles('OWNER')
   @Post()
@@ -30,6 +34,8 @@ export class InvitationsController {
     return this.invitationsService.create(user, dto);
   }
 
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Listar invitaciones de la compañía' })
   @PlatformRoles('SUPER_ADMIN')
   @CompanyRoles('OWNER')
   @Get()
@@ -40,6 +46,8 @@ export class InvitationsController {
     return this.invitationsService.list(user, companyId);
   }
 
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Reenviar invitación pendiente' })
   @PlatformRoles('SUPER_ADMIN')
   @CompanyRoles('OWNER')
   @Post(':id/resend')
@@ -50,6 +58,8 @@ export class InvitationsController {
     return this.invitationsService.resend(user, id);
   }
 
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Revocar invitación pendiente' })
   @PlatformRoles('SUPER_ADMIN')
   @CompanyRoles('OWNER')
   @Delete(':id')
@@ -61,6 +71,7 @@ export class InvitationsController {
   }
 
   @Public()
+  @ApiOperation({ summary: 'Aceptar invitación y crear cuenta de usuario' })
   @Post('accept')
   accept(@Body() dto: AcceptInvitationDto) {
     return this.invitationsService.accept(dto);

@@ -10,6 +10,7 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../shared/decorators/current-user.decorator.js';
 import { CompanyRoles } from '../../shared/decorators/roles.decorator.js';
 import type { AuthenticatedUser } from '../../shared/domain/types/authenticated-user.type.js';
@@ -17,6 +18,8 @@ import { BranchesService } from './branches.service.js';
 import { CreateBranchDto } from './dto/create-branch.dto.js';
 import { UpdateBranchDto } from './dto/update-branch.dto.js';
 
+@ApiTags('Branches')
+@ApiBearerAuth()
 @Controller('branches')
 export class BranchesController {
   constructor(private readonly branchesService: BranchesService) {}

@@ -10,6 +10,7 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../shared/decorators/current-user.decorator.js';
 import { CompanyRoles } from '../../shared/decorators/roles.decorator.js';
 import type { AuthenticatedUser } from '../../shared/domain/types/authenticated-user.type.js';
@@ -20,6 +21,8 @@ import { ListProductsQueryDto } from './dto/list-products-query.dto.js';
 import { UpdateCategoryDto } from './dto/update-category.dto.js';
 import { UpdateProductDto } from './dto/update-product.dto.js';
 
+@ApiTags('Catalog')
+@ApiBearerAuth()
 @Controller('catalog')
 export class CatalogController {
   constructor(private readonly catalogService: CatalogService) {}

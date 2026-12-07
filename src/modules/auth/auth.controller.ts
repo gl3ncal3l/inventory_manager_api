@@ -12,6 +12,7 @@ import {
   Req,
   Res,
 } from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import { authConfig, type AuthConfig } from '../../config/auth.config.js';
 import { CurrentUser } from '../../shared/decorators/current-user.decorator.js';
@@ -25,6 +26,7 @@ import { RefreshTokenDto } from './dto/refresh-token.dto.js';
 
 export const REFRESH_TOKEN_COOKIE = 'refresh_token';
 
+@ApiTags('Auth')
 @Controller('auth')
 export class AuthController {
   constructor(
@@ -33,6 +35,7 @@ export class AuthController {
   ) {}
 
   @Public()
+  @ApiOperation({ summary: 'Iniciar sesión (emite cookies HTTP-only y tokens JSON)' })
   @Post('login')
   @HttpCode(HttpStatus.OK)
   async login(@Body() dto: LoginDto, @Res({ passthrough: true }) res: Response) {
@@ -42,6 +45,7 @@ export class AuthController {
   }
 
   @Public()
+  @ApiOperation({ summary: 'Renovar tokens usando el refresh token' })
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
   async refresh(
@@ -56,6 +60,8 @@ export class AuthController {
     return result;
   }
 
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Cerrar sesión actual y revocar en Redis' })
   @Post('logout')
   @HttpCode(HttpStatus.NO_CONTENT)
   async logout(
@@ -66,11 +72,15 @@ export class AuthController {
     this.clearAuthCookies(res);
   }
 
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Obtener sesión y contexto actual del usuario' })
   @Get('me')
   me(@CurrentUser() user: AuthenticatedUser) {
     return this.authService.me(user);
   }
 
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Cambiar contraseña del usuario autenticado' })
   @Patch('password')
   @HttpCode(HttpStatus.NO_CONTENT)
   async changePassword(
@@ -82,6 +92,8 @@ export class AuthController {
     this.clearAuthCookies(res);
   }
 
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Salir del modo soporte (SUPER_ADMIN)' })
   @PlatformRoles('SUPER_ADMIN')
   @Post('support/exit')
   @HttpCode(HttpStatus.OK)
@@ -94,6 +106,8 @@ export class AuthController {
     return result;
   }
 
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Entrar en modo soporte sobre una compañía (SUPER_ADMIN)' })
   @PlatformRoles('SUPER_ADMIN')
   @Post('support/:companyId')
   @HttpCode(HttpStatus.OK)

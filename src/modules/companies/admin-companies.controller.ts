@@ -9,6 +9,7 @@ import {
   Query,
   Req,
 } from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { CurrentUser } from '../../shared/decorators/current-user.decorator.js';
 import { PlatformRoles } from '../../shared/decorators/roles.decorator.js';
@@ -22,6 +23,8 @@ import {
 import { UpdateCompanyStatusDto } from './dto/update-company-status.dto.js';
 import { UpdateCompanyDto } from './dto/update-company.dto.js';
 
+@ApiTags('Admin - Companies')
+@ApiBearerAuth()
 @PlatformRoles('SUPER_ADMIN')
 @Controller('admin')
 export class AdminCompaniesController {

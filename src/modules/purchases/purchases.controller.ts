@@ -8,6 +8,7 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../shared/decorators/current-user.decorator.js';
 import { CompanyRoles } from '../../shared/decorators/roles.decorator.js';
 import type { AuthenticatedUser } from '../../shared/domain/types/authenticated-user.type.js';
@@ -17,6 +18,8 @@ import { ScanPurchaseLabelDto } from './dto/scan-purchase-label.dto.js';
 import { UpdatePurchaseDto } from './dto/update-purchase.dto.js';
 import { PurchasesService } from './purchases.service.js';
 
+@ApiTags('Purchases')
+@ApiBearerAuth()
 @CompanyRoles('OWNER')
 @Controller('purchases')
 export class PurchasesController {
