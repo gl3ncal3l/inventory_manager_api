@@ -13,8 +13,8 @@ const booleanFromEnv = z.preprocess((val) => {
 export const envSchema = z.object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
     PORT: z.coerce.number().int().min(1).max(65535).default(3000),
-    CORS_ORIGINS: z.string().default('http://localhost:5173'),
-    FRONTEND_URL: z.string().url().default('http://localhost:5173'),
+    CORS_ORIGINS: z.string().default('http://localhost:3873'),
+    FRONTEND_URL: z.string().url().default('http://localhost:3873'),
     SWAGGER_ENABLED: booleanFromEnv.optional(),
     SWAGGER_PATH: z.string().min(1).default('docs'),
 

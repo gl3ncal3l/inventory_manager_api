@@ -22,11 +22,11 @@ export const appConfig = registerAs('app', (): AppConfig => {
   return {
     nodeEnv,
     port: Number(process.env.PORT ?? 3000),
-    corsOrigins: (process.env.CORS_ORIGINS ?? 'http://localhost:5173')
+    corsOrigins: (process.env.CORS_ORIGINS ?? 'http://localhost:3873')
       .split(',')
-      .map((origin) => origin.trim())
+      .map((origin) => origin.trim().replace(/\/+$/, ''))
       .filter(Boolean),
-    frontendUrl: process.env.FRONTEND_URL ?? 'http://localhost:5173',
+    frontendUrl: (process.env.FRONTEND_URL ?? 'http://localhost:3873').replace(/\/+$/, ''),
     swaggerEnabled,
     swaggerPath: (process.env.SWAGGER_PATH ?? 'docs').replace(/^\/+/, ''),
   };

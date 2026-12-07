@@ -171,4 +171,16 @@ describe('Auth, Companies & Invitations (E2E)', () => {
       .set('Authorization', `Bearer ${token}`)
       .expect(403);
   });
+
+  it('responds to CORS preflight from http://localhost:3873 with Allow-Origin and Credentials', async () => {
+    const res = await request(app.getHttpServer())
+      .options('/auth/login')
+      .set('Origin', 'http://localhost:3873')
+      .set('Access-Control-Request-Method', 'POST')
+      .set('Access-Control-Request-Headers', 'Content-Type,Authorization,X-Retry-After-Refresh')
+      .expect(204);
+
+    expect(res.headers['access-control-allow-origin']).toBe('http://localhost:3873');
+    expect(res.headers['access-control-allow-credentials']).toBe('true');
+  });
 });
